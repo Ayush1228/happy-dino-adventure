@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#7ddcff">
+<title>Happy Dino Adventure</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 22px 14px 30px;
+    display: grid; place-items: center;
+    color: #26345a; font-family: "Trebuchet MS", system-ui, sans-serif;
+    background: radial-gradient(circle at 15% 10%, #fff5b8 0 8%, transparent 25%),
+                linear-gradient(145deg, #a7efff, #c9c4ff 55%, #ffd5e8);
+  }
+  .game-shell { width: min(940px, 100%); }
+  .heading { text-align: center; margin-bottom: 14px; }
+  h1 { margin: 0; color: #ff6487; font-size: clamp(2rem, 6vw, 3.2rem); letter-spacing: .02em; text-shadow: 2px 3px 0 #fff; }
+  .subtitle { margin: 4px 0 0; color: #53618c; font-weight: 700; }
+  .hud { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 10px; }
+  .pill { min-width: 125px; padding: 9px 16px; text-align: center; border: 3px solid #fff; border-radius: 18px; background: #ffffffc9; box-shadow: 0 5px 0 #7c86c833; font-weight: 900; }
+  .pill span { color: #ff6487; font-variant-numeric: tabular-nums; }
+  .game-card { overflow: hidden; border: 5px solid #fff; border-radius: 25px; background: #a5eaff; box-shadow: 0 12px 0 #7781c955, 0 20px 35px #49558b25; }
+  .canvas-wrap { position: relative; }
+  canvas { display: block; width: 100%; height: auto; touch-action: manipulation; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; background: #fff9e6b8; backdrop-filter: blur(3px); }
+  .overlay[hidden] { display: none; }
+  .panel { width: min(440px, 100%); padding: 20px; border: 4px solid #fff; border-radius: 24px; background: linear-gradient(145deg, #fff, #fff2c9); box-shadow: 0 8px 0 #f3a8bc; }
+  .panel h2 { margin: 0 0 8px; color: #ff6487; font-size: clamp(1.7rem, 5vw, 2.3rem); }
+  .panel p { margin: 7px 0 14px; color: #53618c; line-height: 1.45; font-weight: 700; }
+  .instructions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .instruction { padding: 7px 10px; border-radius: 12px; background: #e4f8ff; color: #3b6e91; font-size: .88rem; font-weight: 800; }
+  .controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+  button { border: 0; border-radius: 15px; padding: 12px 19px; color: #fff; font: inherit; font-weight: 900; cursor: pointer; box-shadow: 0 5px 0 #00000020; transition: transform .12s, filter .12s; }
+  button:hover { filter: brightness(1.06); transform: translateY(-2px); }
+  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #00000020; }
+  button:focus-visible { outline: 4px solid #26345a; outline-offset: 3px; }
+  .play { background: #31bd83; min-width: 145px; }
+  .pause { background: #7c78e8; }
+  .jump { background: #ff9f43; min-width: 145px; }
+  .sound { background: #55a9e8; }
+  .tip { text-align: center; margin: 15px 0 0; color: #53618c; font-weight: 800; font-size: .94rem; }
+  .tip strong { color: #ef6084; }
+  @media (max-width: 520px) { body { padding: 14px 9px 24px; } .pill { min-width: 112px; padding: 8px 12px; } .panel { padding: 15px; } button { padding: 11px 15px; } }
+</style>
+</head>
+<body>
+<main class="game-shell">
+  <header class="heading">
+    <h1>🦖 Happy Dino Adventure!</h1>
+    <p class="subtitle">Run, jump and collect happy points!</p>
+  </header>
+  <section class="hud" aria-label="Game scores">
+    <div class="pill">⭐ SCORE: <span id="score">00000</span></div>
+    <div class="pill">🏆 BEST: <span id="highScore">00000</span></div>
+  </section>
+  <section class="game-card">
+    <div class="canvas-wrap">
+      <canvas id="game" width="900" height="360" aria-label="Dino game. Jump over the colourful bushes and rocks."></canvas>
+      <section class="overlay" id="overlay">
+        <div class="panel">
+          <h2 id="overlayTitle">Ready, little explorer?</h2>
+          <p id="overlayText">Help Dino hop over the bushes. How many stars can you earn?</p>
+          <div class="instructions">
+            <span class="instruction">⌨️ SPACE / ↑ = Jump</span>
+            <span class="instruction">👆 Tap = Jump</span>
+            <span class="instruction">⏸️ Pause anytime</span>
+          </div>
+          <button class="play" id="startButton">▶ Let's Play!</button>
+        </div>
+      </section>
+    </div>
+  </section>
+  <div class="controls">
+    <button class="play" id="playButton">▶ Play</button>
+    <button class="pause" id="pauseButton">⏸ Pause</button>
+    <button class="jump" id="jumpButton">⬆ Jump!</button>
+    <button class="sound" id="soundButton" aria-pressed="true">🔊 Sound on</button>
+  </div>
+  <p class="tip">💡 <strong>Little tip:</strong> Jump when an obstacle gets close. You can do it!</p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const highScoreEl = document.getElementById("highScore");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayText = document.getElementById("overlayText");
+  const startButton = document.getElementById("startButton");
+  const playButton = document.getElementById("playButton");
+  const pauseButton = document.getElementById("pauseButton");
+  const jumpButton = document.getElementById("jumpButton");
+  const soundButton = document.getElementById("soundButton");
+
+  const W = canvas.width, H = canvas.height, GROUND = 292;
+  const STORE_KEY = "happyDinoHighScore";
+  const CONFIG = { gravity: 1750, jumpVelocity: -690, startSpeed: 300, maxSpeed: 620, acceleration: 5, minGap: 390, maxGap: 590 };
+  let state = "ready"; // ready, running, paused, gameover
+  let lastTime = 0, elapsed = 0, score = 0, speed = CONFIG.startSpeed;
+  let spawnDistance = 470, groundOffset = 0, obstacles = [], sparkles = [];
+  let soundOn = true, audioContext = null;
+  let highScore = Number(localStorage.getItem(STORE_KEY) || 0);
+  const dino = { x: 105, y: GROUND - 62, width: 58, height: 62, vy: 0, onGround: true, runFrame: 0 };
+  highScoreEl.textContent = formatScore(highScore);
+
+  function formatScore(n) { return String(Math.floor(n)).padStart(5, "0"); }
+
+  // Friendly, short sound effects are synthesized in the browser.
+  function tone(freq, duration = .1, type = "sine", volume = .035, slide = 0) {
+    if (!soundOn) return;
+    try {
+      const AudioClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioClass) return;
+      if (!audioContext) audioContext = new AudioClass();
+      if (audioContext.state === "suspended") audioContext.resume();
+      const osc = audioContext.createOscillator(), gain = audioContext.createGain(), now = audioContext.currentTime;
+      osc.type = type; osc.frequency.setValueAtTime(freq, now);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), now + duration);
+      gain.gain.setValueAtTime(volume, now); gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+      osc.connect(gain); gain.connect(audioContext.destination); osc.start(now); osc.stop(now + duration);
+    } catch (_) { /* Sound is optional. */ }
+  }
+  const jumpSound = () => tone(440, .12, "sine", .04, 280);
+  const pointSound = () => { tone(680, .07, "sine", .025, 180); setTimeout(() => tone(880, .08, "sine", .02, 100), 65); };
+  const bumpSound = () => tone(190, .2, "triangle", .04, -90);
+
+  // ---------- Colourful scene drawing ----------
+  function cloud(x, y, scale = 1) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(0, 12, 18, 0, Math.PI * 2); ctx.arc(22, 3, 23, 0, Math.PI * 2); ctx.arc(48, 13, 17, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  function drawBackground() {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#75d9ff"); sky.addColorStop(.72, "#d8f7ff"); sky.addColorStop(1, "#fff0c2");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    // Sunshine
+    ctx.fillStyle = "#ffe36e"; ctx.beginPath(); ctx.arc(760, 70, 38, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ffe36e"; ctx.lineWidth = 6;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(760 + Math.cos(a) * 48, 70 + Math.sin(a) * 48); ctx.lineTo(760 + Math.cos(a) * 59, 70 + Math.sin(a) * 59); ctx.stroke(); }
+    cloud(120 - (groundOffset * .10) % 1050, 65, .9); cloud(450 - (groundOffset * .07) % 1050, 125, .65); cloud(860 - (groundOffset * .08) % 1050, 155, .7);
+    // Rolling hills
+    ctx.fillStyle = "#9ee59c"; ctx.beginPath(); ctx.moveTo(0, 245);
+    for (let x = 0; x <= W; x += 30) ctx.lineTo(x, 232 + Math.sin((x + groundOffset * .18) / 105) * 20);
+    ctx.lineTo(W, GROUND); ctx.lineTo(0, GROUND); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#72cf85"; ctx.beginPath(); ctx.moveTo(0, 270);
+    for (let x = 0; x <= W; x += 30) ctx.lineTo(x, 260 + Math.sin((x + groundOffset * .12) / 85) * 13);
+    ctx.lineTo(W, GROUND); ctx.lineTo(0, GROUND); ctx.closePath(); ctx.fill();
+  }
+  function drawDino() {
+    const x = dino.x, y = dino.y;
+    const swing = dino.onGround && state === "running" ? Math.sin(dino.runFrame * 15) * 7 : 0;
+    ctx.save(); ctx.translate(x, y);
+    // Tail, body and head
+    ctx.fillStyle = "#20b879"; ctx.beginPath(); ctx.moveTo(12, 34); ctx.lineTo(-4, 27); ctx.lineTo(5, 44); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#28c98a"; ctx.beginPath(); ctx.roundRect(7, 22, 40, 35, 13); ctx.fill();
+    ctx.fillStyle = "#16aa76"; ctx.beginPath(); ctx.roundRect(31, 4, 29, 31, 11); ctx.fill();
+    // Cheek and eye
+    ctx.fillStyle = "#ff9bb2"; ctx.beginPath(); ctx.arc(51, 26, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#173c4a"; ctx.beginPath(); ctx.arc(50, 15, 3, 0, Math.PI * 2); ctx.fill();
+    // Friendly smile
+    ctx.strokeStyle = "#145b50"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(53, 22, 5, .2, 1.5); ctx.stroke();
+    // Spikes
+    ctx.fillStyle = "#ffca55"; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(17 + i * 10, 23); ctx.lineTo(22 + i * 10, 11); ctx.lineTo(27 + i * 10, 24); ctx.fill(); }
+    // Legs
+    ctx.fillStyle = "#159b70";
+    ctx.fillRect(16, 50, 9, 10 + Math.max(0, swing)); ctx.fillRect(36, 50, 9, 10 + Math.max(0, -swing));
+    ctx.fillStyle = "#ff9f43"; ctx.fillRect(12, 58 + Math.max(0, swing), 16, 4); ctx.fillRect(32, 58 + Math.max(0, -swing), 16, 4);
+    ctx.restore();
+  }
+  function drawObstacle(o) {
+    const y = GROUND - o.height;
+    if (o.kind === "bush") {
+      ctx.fillStyle = "#3dbb68"; ctx.beginPath(); ctx.arc(o.x + 13, y + 22, 17, Math.PI, 0); ctx.arc(o.x + 34, y + 19, 20, Math.PI, 0); ctx.arc(o.x + 53, y + 24, 15, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = "#fff18b"; ctx.beginPath(); ctx.arc(o.x + 22, y + 17, 3, 0, Math.PI * 2); ctx.arc(o.x + 46, y + 13, 3, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = "#a87952"; ctx.beginPath(); ctx.roundRect(o.x, y + 10, o.width, o.height - 10, 9); ctx.fill();
+      ctx.fillStyle = "#c99a70"; ctx.beginPath(); ctx.ellipse(o.x + 14, y + 12, 14, 8, -.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(o.x + 15, y + 28, 3, 0, Math.PI * 2); ctx.arc(o.x + 28, y + 28, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function drawGround() {
+    ctx.fillStyle = "#f5ce83"; ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = "#e9ad65"; ctx.fillRect(0, GROUND, W, 8);
+    for (let i = 0; i < 25; i++) {
+      const x = ((i * 47 - groundOffset) % (W + 30) + W + 30) % (W + 30);
+      ctx.fillStyle = i % 2 ? "#fff0bd" : "#d99a59"; ctx.beginPath(); ctx.ellipse(x, GROUND + 28 + (i % 3) * 9, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // Tiny flowers beside the path
+    for (let i = 0; i < 10; i++) {
+      const x = ((i * 103 - groundOffset * .65) % (W + 50) + W + 50) % (W + 50);
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, GROUND + 15, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ff8ab0"; ctx.beginPath(); ctx.arc(x, GROUND + 15, 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function drawScene() {
+    drawBackground(); drawGround(); obstacles.forEach(drawObstacle); drawDino();
+    sparkles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / .45); ctx.fillStyle = p.color; ctx.font = "bold 18px sans-serif"; ctx.fillText("✦", p.x, p.y); }); ctx.globalAlpha = 1;
+    if (state === "paused") {
+      ctx.fillStyle = "#ffffffaa"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#655acb"; ctx.font = "bold 42px Trebuchet MS"; ctx.textAlign = "center"; ctx.fillText("PAUSED", W / 2, H / 2); ctx.textAlign = "left";
+    }
+  }
+
+  // ---------- Game logic ----------
+  function resetGame() {
+    elapsed = 0; score = 0; speed = CONFIG.startSpeed; spawnDistance = 470; groundOffset = 0;
+    obstacles = []; sparkles = []; dino.y = GROUND - dino.height; dino.vy = 0; dino.onGround = true; dino.runFrame = 0;
+    scoreEl.textContent = formatScore(score);
+  }
+  function showOverlay(title, message, buttonText) {
+    overlayTitle.textContent = title; overlayText.textContent = message; startButton.textContent = buttonText; overlay.hidden = false;
+  }
+  function startGame() {
+    if (state === "running") return;
+    if (state !== "paused") resetGame();
+    state = "running"; overlay.hidden = true; lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+  function pauseGame() {
+    if (state !== "running") return;
+    state = "paused"; drawScene();
+    showOverlay("Taking a little break?", "Dino is having a rest. Press Resume when you're ready!", "▶ Resume");
+  }
+  function resumeGame() { if (state === "paused") { overlay.hidden = true; startGame(); } }
+  function gameOver() {
+    if (state !== "running") return;
+    state = "gameover"; bumpSound();
+    const finalScore = Math.floor(score);
+    if (finalScore > highScore) { highScore = finalScore; localStorage.setItem(STORE_KEY, String(highScore)); highScoreEl.textContent = formatScore(highScore); }
+    showOverlay("Great try, Dino Hero!", `You earned ${formatScore(finalScore)} points. Let's try again!`, "↻ Play again");
+  }
+  function jump() {
+    if (state === "ready" || state === "gameover") { startGame(); return; }
+    if (state === "paused") { resumeGame(); return; }
+    if (!dino.onGround) return;
+    dino.vy = CONFIG.jumpVelocity; dino.onGround = false; jumpSound();
+  }
+  function spawnObstacle() {
+    const bush = Math.random() < .68;
+    const height = bush ? 34 + Math.random() * 12 : 39 + Math.random() * 10;
+    const width = bush ? 62 : 43;
+    obstacles.push({ x: W + 15, width, height, kind: bush ? "bush" : "rock", passed: false });
+    spawnDistance = CONFIG.minGap + Math.random() * (CONFIG.maxGap - CONFIG.minGap) + Math.min(75, (speed - CONFIG.startSpeed) * .15);
+  }
+  function collides(o) {
+    const a = { x: dino.x + 11, y: dino.y + 10, w: dino.width - 18, h: dino.height - 12 };
+    const b = { x: o.x + 5, y: GROUND - o.height + 9, w: o.width - 10, h: o.height - 9 };
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+  function update(dt) {
+    elapsed += dt; speed = Math.min(CONFIG.maxSpeed, CONFIG.startSpeed + elapsed * CONFIG.acceleration);
+    groundOffset = (groundOffset + speed * dt) % (W + 30);
+    if (!dino.onGround) {
+      dino.vy += CONFIG.gravity * dt; dino.y += dino.vy * dt;
+      if (dino.y >= GROUND - dino.height) { dino.y = GROUND - dino.height; dino.vy = 0; dino.onGround = true; }
+    } else dino.runFrame += dt;
+    spawnDistance -= speed * dt; if (spawnDistance <= 0) spawnObstacle();
+    for (const o of obstacles) {
+      o.x -= speed * dt;
+      if (!o.passed && o.x + o.width < dino.x) {
+        o.passed = true; score += 10; pointSound();
+        sparkles.push({ x: dino.x + 35, y: dino.y - 4, life: .45, color: "#ffbf3f" });
+      }
+      if (collides(o)) { gameOver(); return; }
+    }
+    obstacles = obstacles.filter(o => o.x + o.width > -20);
+    sparkles.forEach(p => { p.x -= speed * dt * .2; p.y -= 35 * dt; p.life -= dt; }); sparkles = sparkles.filter(p => p.life > 0);
+    score += dt * 3; scoreEl.textContent = formatScore(score);
+  }
+  function loop(now) {
+    if (state !== "running") { drawScene(); return; }
+    const dt = Math.min((now - lastTime) / 1000, .035); lastTime = now;
+    update(dt); drawScene();
+    if (state === "running") requestAnimationFrame(loop);
+  }
+
+  // ---------- Controls: keyboard, touch and buttons ----------
+  function onKey(event) {
+    if (event.code === "Space" || event.code === "ArrowUp") { event.preventDefault(); if (!event.repeat) jump(); }
+    if (event.code === "KeyP" || event.code === "Escape") { event.preventDefault(); if (state === "running") pauseGame(); else if (state === "paused") resumeGame(); }
+    if (event.code === "KeyR" && state !== "running") startGame();
+  }
+  document.addEventListener("keydown", onKey);
+  canvas.addEventListener("pointerdown", jump);
+  startButton.addEventListener("click", () => state === "paused" ? resumeGame() : startGame());
+  playButton.addEventListener("click", () => state === "paused" ? resumeGame() : startGame());
+  pauseButton.addEventListener("click", pauseGame);
+  jumpButton.addEventListener("click", jump);
+  soundButton.addEventListener("click", () => {
+    soundOn = !soundOn; soundButton.textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+    soundButton.setAttribute("aria-pressed", String(soundOn)); if (soundOn) tone(620, .08);
+  });
+
+  drawScene();
+})();
+</script>
+</body>
+</html>
